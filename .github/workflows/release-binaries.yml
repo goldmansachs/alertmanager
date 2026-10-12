@@ -1,0 +1,65 @@
+---
+name: Build and Release Binaries
+on:  # yamllint disable-line rule:truthy
+  push:
+    tags:
+      - v*
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and attach binaries to (e.g. v0.34.1)
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build binaries and publish release
+    if: github.repository != 'prometheus/alertmanager'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the GitHub release and upload assets
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            .nvmrc
+            **/package-lock.json
+      - name: Build web UI assets
+        run: make ui-elm
+      - name: Build binaries
+        run: |
+          make promu
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 \
+              "$(go env GOPATH)/bin/promu" build --prefix "dist/linux-$arch"
+          done
+      - name: Package release tarballs
+        run: |
+          version="${TAG#v}"
+          for arch in amd64 arm64; do
+            name="alertmanager-${version}.linux-${arch}"
+            mv "dist/linux-$arch" "dist/$name"
+            cp LICENSE NOTICE "dist/$name/"
+            tar -czf "dist/$name.tar.gz" -C dist "$name"
+          done
+          cd dist && sha256sum *.tar.gz > sha256sums.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release upload "$TAG" dist/*.tar.gz dist/sha256sums.txt --clobber
