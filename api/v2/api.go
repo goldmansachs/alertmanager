@@ -829,7 +829,7 @@ func (api *API) deleteSilenceHandler(params silence_ops.DeleteSilenceParams) mid
 		if len(api.alertmanagerConfig.Global.SilenceSecret) > 0 && params.Secret != string(api.alertmanagerConfig.Global.SilenceSecret) {
 			msg := "Failed to delete silence: incorrect secret"
 			logger.Error(msg)
-			return silence_ops.NewPostSilencesBadRequest().WithPayload(msg)
+			return silence_ops.NewDeleteSilenceBadRequest().WithPayload(msg)
 		}
 	}
 

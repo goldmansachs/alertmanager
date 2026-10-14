@@ -70,6 +70,10 @@ func TestOptions_Validate(t *testing.T) {
 		{name: "zero alert gc interval", mutate: func(o *Options) { o.AlertGCInterval = 0 }},
 		{name: "zero dispatch maintenance interval", mutate: func(o *Options) { o.DispatchMaintenanceInterval = 0 }},
 		{name: "negative retention", mutate: func(o *Options) { o.Retention = -time.Second }},
+		{name: "both silence secret and silence secret file", mutate: func(o *Options) {
+			o.SilenceSecret = "secret"
+			o.SilenceSecretFile = "secret-file"
+		}},
 		{name: "missing web config", mutate: func(o *Options) { o.WebConfig = nil }},
 		{name: "nil listen addresses", mutate: func(o *Options) { o.WebConfig.WebListenAddresses = nil }},
 		{name: "empty listen addresses", mutate: func(o *Options) { o.WebConfig.WebListenAddresses = &emptyAddrs }},

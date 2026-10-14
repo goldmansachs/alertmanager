@@ -20,11 +20,12 @@ package silence
 // Editing this file might prove futile when you re-run the swagger generate command
 
 import (
+	stderrors "errors"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/go-openapi/errors"
+	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/validate"
@@ -68,14 +69,23 @@ func (o *DeleteSilenceParams) BindRequest(r *http.Request, route *middleware.Mat
 
 	o.HTTPRequest = r
 
-	// Read secret from body
-	if r.Body != nil {
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			res = append(res, errors.NewParseError("secret", "body", "", err))
+	if runtime.HasBody(r) {
+		defer func() {
+			_ = r.Body.Close()
+		}()
+		var body string
+		if err := route.Consumer.Consume(r.Body, &body); err != nil {
+			if stderrors.Is(err, io.EOF) {
+				res = append(res, errors.Required("secret", "body", ""))
+			} else {
+				res = append(res, errors.NewParseError("secret", "body", "", err))
+			}
 		} else {
-			o.Secret = strings.TrimSpace(string(body))
+			// no validation required on inline body
+			o.Secret = body
 		}
+	} else {
+		res = append(res, errors.Required("secret", "body", ""))
 	}
 
 	rSilenceID, rhkSilenceID, _ := route.Params.GetOK("silenceID")

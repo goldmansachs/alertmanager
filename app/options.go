@@ -63,6 +63,12 @@ type Options struct {
 	DispatchMaintenanceInterval time.Duration
 	DispatchStartDelay          time.Duration
 
+	// Silence secret protection. These override the corresponding
+	// silence_secret and silence_secret_file options in the
+	// configuration file; at most one of the two may be set.
+	SilenceSecret     string
+	SilenceSecretFile string
+
 	// Web server.
 	WebConfig      *web.FlagConfig
 	ExternalURL    string
@@ -163,6 +169,12 @@ func (o *Options) validate() error {
 	}
 	if o.DataDir == "" {
 		return errors.New("alertmanager/app: Options.DataDir is required")
+	}
+
+	// The silence API secret can be supplied inline or via a file, but
+	// not both: there is no defined precedence between the two.
+	if o.SilenceSecret != "" && o.SilenceSecretFile != "" {
+		return errors.New("alertmanager/app: Options.SilenceSecret and Options.SilenceSecretFile are mutually exclusive")
 	}
 
 	// Intervals that drive time.NewTicker panic on non-positive values,

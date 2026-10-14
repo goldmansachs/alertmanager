@@ -42,6 +42,7 @@ type TestSilence struct {
 	match            []string
 	matchRE          []string
 	startsAt, endsAt float64
+	secret           string
 
 	mtx sync.RWMutex
 }
@@ -52,6 +53,16 @@ func Silence(start, end float64) *TestSilence {
 	return &TestSilence{
 		startsAt: start,
 		endsAt:   end,
+	}
+}
+
+// SilenceSecret creates a new TestSilence active for the relative interval
+// given by start and end, authorised with the given secret.
+func SilenceSecret(start, end float64, secret string) *TestSilence {
+	return &TestSilence{
+		startsAt: start,
+		endsAt:   end,
+		secret:   secret,
 	}
 }
 
@@ -118,6 +129,7 @@ func (s *TestSilence) nativeSilence(opts *AcceptanceOpts) *models.Silence {
 	createdBy := "admin@example.com"
 	nsil.Comment = &comment
 	nsil.CreatedBy = &createdBy
+	nsil.Secret = s.secret
 
 	return nsil
 }

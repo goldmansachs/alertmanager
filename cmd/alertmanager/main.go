@@ -55,6 +55,8 @@ func run() int {
 		maxSilences                 = kingpin.Flag("silences.max-silences", "Maximum number of silences, including expired silences. If negative or zero, no limit is set.").Default("0").Int()
 		maxSilenceSizeBytes         = kingpin.Flag("silences.max-silence-size-bytes", "Maximum silence size in bytes. If negative or zero, no limit is set.").Default("0").Int()
 		silenceLogging              = kingpin.Flag("log.silences", "Enable logging silences. If it is enabled, the status change of silence will be logged").Bool()
+		silenceSecret               = kingpin.Flag("silence.secret", "Secret for silence API calls. Overrides the silence_secret option in the configuration file.").String()
+		silenceSecretFile           = kingpin.Flag("silence.secret.file", "File containing secret for silence API calls. Overrides the silence_secret_file option in the configuration file.").String()
 		alertGCInterval             = kingpin.Flag("alerts.gc-interval", "Interval between alert GC.").Default("30m").Duration()
 		perAlertNameLimit           = kingpin.Flag("alerts.per-alertname-limit", "Maximum number of alerts per alertname. If negative or zero, no limit is set.").Default("0").Int()
 		dispatchMaintenanceInterval = kingpin.Flag("dispatch.maintenance-interval", "Interval between maintenance of aggregation groups in the dispatcher.").Default("30s").Duration()
@@ -159,6 +161,8 @@ func run() int {
 		MaxSilences:                 *maxSilences,
 		MaxSilenceSizeBytes:         *maxSilenceSizeBytes,
 		SilenceLogging:              *silenceLogging,
+		SilenceSecret:               *silenceSecret,
+		SilenceSecretFile:           *silenceSecretFile,
 		AlertGCInterval:             *alertGCInterval,
 		PerAlertNameLimit:           *perAlertNameLimit,
 		DispatchMaintenanceInterval: *dispatchMaintenanceInterval,

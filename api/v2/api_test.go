@@ -28,6 +28,7 @@ import (
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/go-openapi/strfmt"
 	"github.com/prometheus/client_golang/prometheus"
+	commoncfg "github.com/prometheus/common/config"
 	"github.com/prometheus/common/model"
 	"github.com/prometheus/common/promslog"
 	"github.com/stretchr/testify/require"
@@ -313,6 +314,59 @@ func TestDeleteSilenceHandler(t *testing.T) {
 	}
 }
 
+func TestDeleteSilenceHandlerSecret(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		configured   string
+		secret       string
+		expectedCode int
+	}{
+		{"no secret configured", "", "", 200},
+		{"correct secret", "topsecret", "topsecret", 200},
+		{"incorrect secret", "topsecret", "wrong", 400},
+		{"missing secret", "topsecret", "", 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := timestamppb.Now()
+			silences := newSilences(t)
+			m := &silencepb.Matcher{Type: silencepb.Matcher_EQUAL, Name: "a", Pattern: "b"}
+			sil := &silencepb.Silence{
+				MatcherSets: []*silencepb.MatcherSet{{
+					Matchers: []*silencepb.Matcher{m},
+				}},
+				StartsAt:  now,
+				EndsAt:    timestamppb.New(now.AsTime().Add(time.Hour)),
+				UpdatedAt: now,
+			}
+			require.NoError(t, silences.Set(t.Context(), sil))
+
+			api := API{
+				uptime:   time.Now(),
+				silences: silences,
+				logger:   promslog.NewNopLogger(),
+			}
+			if tc.configured != "" {
+				api.alertmanagerConfig = &config.Config{
+					Global: &config.GlobalConfig{SilenceSecret: commoncfg.Secret(tc.configured)},
+				}
+			}
+
+			r, err := http.NewRequest("DELETE", "/api/v2/silence/"+sil.Id, nil)
+			require.NoError(t, err)
+
+			w := httptest.NewRecorder()
+			responder := api.deleteSilenceHandler(silence_ops.DeleteSilenceParams{
+				SilenceID:   strfmt.UUID(sil.Id),
+				Secret:      tc.secret,
+				HTTPRequest: r,
+			})
+			responder.WriteResponse(w, runtime.TextProducer())
+			body, _ := io.ReadAll(w.Result().Body)
+			require.Equal(t, tc.expectedCode, w.Code, "response: %s", string(body))
+		})
+	}
+}
+
 func TestPostSilencesHandler(t *testing.T) {
 	now := timestamppb.Now()
 	silences := newSilences(t)
@@ -391,6 +445,42 @@ func TestPostSilencesHandler(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestPostSilencesHandlerSecret(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		name         string
+		configured   string
+		secret       string
+		expectedCode int
+	}{
+		{"no secret configured", "", "", 200},
+		{"correct secret", "topsecret", "topsecret", 200},
+		{"incorrect secret", "topsecret", "wrong", 400},
+		{"missing secret", "topsecret", "", 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := API{
+				uptime:   time.Now(),
+				silences: newSilences(t),
+				logger:   promslog.NewNopLogger(),
+			}
+			if tc.configured != "" {
+				api.alertmanagerConfig = &config.Config{
+					Global: &config.GlobalConfig{SilenceSecret: commoncfg.Secret(tc.configured)},
+				}
+			}
+
+			sil := createSilence(t, "", "silenceCreator", now.Add(time.Hour), now.Add(time.Hour*2))
+			sil.Secret = tc.secret
+
+			w := httptest.NewRecorder()
+			postSilences(t, w, api.postSilencesHandler, sil)
+			body, _ := io.ReadAll(w.Result().Body)
+			require.Equal(t, tc.expectedCode, w.Code, "response: %s", string(body))
+		})
+	}
 }
 
 func TestPostSilencesHandlerMissingIdCreatesSilence(t *testing.T) {

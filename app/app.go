@@ -484,6 +484,8 @@ func (a *App) setup() error {
 		peer:                        peer,
 		pipelineBuilder:             notify.NewPipelineBuilder(reg, ff, eventRec),
 		retention:                   opts.Retention,
+		silenceSecret:               opts.SilenceSecret,
+		silenceSecretFile:           opts.SilenceSecretFile,
 		silencer:                    silencer,
 		startTime:                   startTime,
 		timeoutFunc:                 timeoutFunc,

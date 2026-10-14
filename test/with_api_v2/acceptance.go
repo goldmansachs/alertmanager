@@ -15,6 +15,7 @@ package test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/go-openapi/strfmt"
@@ -131,6 +132,11 @@ func (am *Alertmanager) SetSilence(at float64, sil *TestSilence) {
 				},
 			),
 		)
+		// Don't fail on incorrect secret, tests use it to assert that
+		// silences cannot be created without the configured secret.
+		if err != nil && strings.Contains(err.Error(), "incorrect secret") {
+			return
+		}
 		if err != nil {
 			am.T.Errorf("Error setting silence %v: %s", sil, err)
 			return
@@ -150,7 +156,7 @@ func (amc *AlertmanagerCluster) DelSilence(at float64, sil *TestSilence) {
 func (am *Alertmanager) DelSilence(at float64, sil *TestSilence) {
 	am.T.Do(at, func() {
 		_, err := am.Client().Silence.DeleteSilence(
-			silence.NewDeleteSilenceParams().WithSilenceID(strfmt.UUID(sil.ID())),
+			silence.NewDeleteSilenceParams().WithSilenceID(strfmt.UUID(sil.ID())).WithSecret(sil.secret),
 		)
 		if err != nil {
 			am.T.Errorf("Error deleting silence %v: %s", sil, err)

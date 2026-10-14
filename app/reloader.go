@@ -18,9 +18,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	commoncfg "github.com/prometheus/common/config"
 	"github.com/prometheus/common/model"
 
 	"github.com/prometheus/alertmanager/alert"
@@ -79,6 +82,12 @@ type reloader struct {
 	dispatchStartDelay          time.Duration
 	dispatchMaintenanceInterval time.Duration
 	retention                   time.Duration
+
+	// Command line overrides for the silence API secret. They take
+	// precedence over the silence_secret(_file) options in the
+	// configuration file and are re-applied on every reload.
+	silenceSecret     string
+	silenceSecretFile string
 }
 
 // groups returns the alert groups from the currently active dispatcher.
@@ -99,6 +108,13 @@ func (r *reloader) reload(conf *config.Config) error {
 	// configLogger tags messages emitted by the reload itself; subsystem
 	// constructors get the base logger and apply their own component tag.
 	configLogger := r.logger.With("component", "configuration")
+
+	// Apply the command line silence secret overrides before anything
+	// else. This is fallible (the file may be missing), so it must run
+	// before any live state is touched.
+	if err := r.applySilenceSecret(conf); err != nil {
+		return err
+	}
 
 	tmpl, err := template.FromGlobs(conf.Templates)
 	if err != nil {
@@ -247,6 +263,26 @@ func (r *reloader) reload(conf *config.Config) error {
 	newDispatcher.WaitForLoading()
 	r.dispatcher.Store(newDispatcher)
 
+	return nil
+}
+
+// applySilenceSecret overrides conf's silence API secret with the
+// --silence.secret or --silence.secret.file command line value, if set.
+// The file variant is re-read on every call so that rotating the secret
+// only requires a reload, not a restart.
+func (r *reloader) applySilenceSecret(conf *config.Config) error {
+	if r.silenceSecret != "" {
+		r.logger.Info("setting silence secret from command line")
+		conf.Global.SilenceSecret = commoncfg.Secret(strings.TrimSpace(r.silenceSecret))
+	}
+	if r.silenceSecretFile != "" {
+		r.logger.Info("setting silence secret file from command line", "file", r.silenceSecretFile)
+		content, err := os.ReadFile(r.silenceSecretFile)
+		if err != nil {
+			return fmt.Errorf("could not read %s: %w", r.silenceSecretFile, err)
+		}
+		conf.Global.SilenceSecret = commoncfg.Secret(strings.TrimSpace(string(content)))
+	}
 	return nil
 }
 

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	commoncfg "github.com/prometheus/common/config"
 	"github.com/prometheus/common/model"
 	"github.com/prometheus/common/promslog"
 	"github.com/stretchr/testify/require"
@@ -144,6 +145,35 @@ func TestReloader_SwapsComponents(t *testing.T) {
 	require.NotNil(t, r.inhibitor.Load())
 	require.NotSame(t, dispatcher1, r.dispatcher.Load(), "dispatcher should be replaced on reload")
 	require.NotSame(t, inh1, r.inhibitor.Load(), "inhibitor should be replaced on reload")
+}
+
+func TestReloader_ApplySilenceSecret(t *testing.T) {
+	r := newTestReloader(t)
+	t.Cleanup(func() { _ = r.stop() })
+
+	// The inline override wins over the config file and is trimmed.
+	conf := mustConfig(t)
+	conf.Global.SilenceSecret = "from-config"
+	r.silenceSecret = "  from-flag\n"
+	require.NoError(t, r.reload(conf))
+	require.Equal(t, commoncfg.Secret("from-flag"), conf.Global.SilenceSecret)
+
+	// The file override is re-read on every reload, so rotating the
+	// secret does not require a restart.
+	secretFile := filepath.Join(t.TempDir(), "silence-secret")
+	require.NoError(t, os.WriteFile(secretFile, []byte("from-file\n"), 0o600))
+	r.silenceSecret = ""
+	r.silenceSecretFile = secretFile
+	require.NoError(t, r.reload(conf))
+	require.Equal(t, commoncfg.Secret("from-file"), conf.Global.SilenceSecret)
+
+	require.NoError(t, os.WriteFile(secretFile, []byte("rotated"), 0o600))
+	require.NoError(t, r.reload(conf))
+	require.Equal(t, commoncfg.Secret("rotated"), conf.Global.SilenceSecret)
+
+	// A missing file fails the reload.
+	r.silenceSecretFile = filepath.Join(t.TempDir(), "missing")
+	require.Error(t, r.reload(conf))
 }
 
 func TestReloader_ErrorLeavesPreviousStateIntact(t *testing.T) {
